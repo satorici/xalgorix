@@ -4,6 +4,7 @@ package config
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -31,6 +32,13 @@ type Config struct {
 	Checklist           string   // XALGORIX_CHECKLIST - full or professional
 	LLMProfile          string   // XALGORIX_LLM_PROFILE — active credential pointer "<provider>:<profileId>" (v4.4.22+)
 	ReasoningEffort     string   // XALGORIX_REASONING_EFFORT — "none", "low", "medium", "high", or "xhigh"
+	// OpenRouterProvider is XALGORIX_OPENROUTER_PROVIDER: a JSON object sent
+	// verbatim as the top-level "provider" field of every chat-completions
+	// request (OpenRouter provider routing, e.g. {"only":["amazon-bedrock/us"],
+	// "allow_fallbacks":false}). Nil when unset. A malformed value leaves it nil
+	// and surfaces through OpenRouterProviderError.
+	OpenRouterProvider    json.RawMessage
+	openRouterProviderErr error
 
 	// Language is the output language for human-readable AI content — agent
 	// reasoning, notes, vulnerability findings, and post-scan chat. It does
@@ -637,6 +645,8 @@ func load() *Config {
 		ReadDenyList: resolveReadDenyList(home, os.Getenv("XALGORIX_READ_DENY_LIST")),
 	}
 
+	cfg.OpenRouterProvider, cfg.openRouterProviderErr = parseOpenRouterProvider(os.Getenv("XALGORIX_OPENROUTER_PROVIDER"))
+
 	// Debug: show loaded config so users can verify correct env was picked up.
 	// Gated behind XALGORIX_DEBUG_CONFIG so it doesn't pollute every CLI
 	// invocation; the install/setup flows that benefit from this can opt in
@@ -664,6 +674,26 @@ func load() *Config {
 	maybeEmitMigrationWarning(cwd, cfg.DataDir, suppressMigrationWarning)
 
 	return cfg
+}
+
+// parseOpenRouterProvider validates XALGORIX_OPENROUTER_PROVIDER. Empty means
+// unset; anything other than a JSON object is an error naming the variable.
+func parseOpenRouterProvider(raw string) (json.RawMessage, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil || obj == nil {
+		return nil, fmt.Errorf("XALGORIX_OPENROUTER_PROVIDER must be a JSON object such as {\"only\":[\"amazon-bedrock/us\"],\"allow_fallbacks\":false}")
+	}
+	return json.RawMessage(raw), nil
+}
+
+// OpenRouterProviderError reports a malformed XALGORIX_OPENROUTER_PROVIDER so
+// startup can refuse to run instead of dropping the routing constraint.
+func (c *Config) OpenRouterProviderError() error {
+	return c.openRouterProviderErr
 }
 
 // ResolveModel resolves a model name.

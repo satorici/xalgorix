@@ -265,3 +265,34 @@ func TestConfig_ResolveModel(t *testing.T) {
 		t.Errorf("expected empty for empty LLM, got %q", api)
 	}
 }
+
+func TestParseOpenRouterProvider(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    string
+		wantErr bool
+	}{
+		{name: "unset", raw: ""},
+		{name: "blank", raw: "  "},
+		{name: "object", raw: `{"only":["amazon-bedrock/us"],"allow_fallbacks":false}`, want: `{"only":["amazon-bedrock/us"],"allow_fallbacks":false}`},
+		{name: "array", raw: `["amazon-bedrock/us"]`, wantErr: true},
+		{name: "string", raw: `"amazon-bedrock/us"`, wantErr: true},
+		{name: "null", raw: `null`, wantErr: true},
+		{name: "not json", raw: `amazon-bedrock/us`, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseOpenRouterProvider(tt.raw)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), "XALGORIX_OPENROUTER_PROVIDER") {
+				t.Errorf("error does not name the variable: %v", err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
