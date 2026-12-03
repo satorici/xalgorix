@@ -222,6 +222,10 @@ func main() {
 	}
 
 	cfg := config.Get()
+	if err := cfg.OpenRouterProviderError(); err != nil {
+		fmt.Fprintf(os.Stderr, "Configuration error: %s\n", err)
+		os.Exit(1)
+	}
 	resources.ProtectCurrentProcess()
 
 	// -------------------------------------------------------------------------
@@ -506,6 +510,7 @@ func printUsage() {
 	fmt.Println("  XALGORIX_LLM              Frontier model ID (e.g. openai/gpt-5.6)")
 	fmt.Println("  XALGORIX_API_KEY           API key")
 	fmt.Println("  XALGORIX_API_BASE          API base URL")
+	fmt.Println("  XALGORIX_OPENROUTER_PROVIDER  JSON object sent as the request's \"provider\" field (OpenRouter routing)")
 	fmt.Println("  XALGORIX_MAX_ITERATIONS    Max iterations (0 = unlimited)")
 	fmt.Println("  XALGORIX_SCAN_HEADERS      Identifying header(s) for target traffic; ';' or newline separated")
 	fmt.Println("  XALGORIX_SCAN_HEADERS_FILE File of headers, one 'Name: value' per line")

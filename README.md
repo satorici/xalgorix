@@ -431,6 +431,23 @@ OpenRouter, Azure OpenAI, and local Ollama models — anything LiteLLM can route
 `custom/` (or `openai/`) prefix and a non-Anthropic/Gemini `XALGORIX_API_BASE` so Xalgorix
 uses the standard OpenAI request shape that LiteLLM expects.
 
+#### Pinning OpenRouter to one upstream provider
+
+Set `XALGORIX_OPENROUTER_PROVIDER` to a JSON object and Xalgorix sends it verbatim as the
+top-level `provider` field of every chat-completions request, using OpenRouter's
+[provider routing](https://openrouter.ai/docs/features/provider-routing):
+
+```bash
+XALGORIX_LLM=custom/anthropic/claude-opus-5
+XALGORIX_API_BASE=https://openrouter.ai/api/v1
+XALGORIX_OPENROUTER_PROVIDER='{"only":["amazon-bedrock/us"],"allow_fallbacks":false,"zdr":true}'
+```
+
+Unset or empty omits the field. A value that is not a JSON object stops Xalgorix at startup.
+This is separate from `XALGORIX_LLM_PROVIDER`, which selects Xalgorix's own provider id.
+The field applies to chat-completions requests only; the Responses API path (Codex /
+ChatGPT subscription) never talks to OpenRouter and does not carry it.
+
 ### 🔔 Optional Integrations
 
 ```bash

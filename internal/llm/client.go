@@ -342,6 +342,9 @@ type chatRequest struct {
 	// MaxCompletionTokens is set per request (see buildChatRequest).
 	MaxCompletionTokens int    `json:"max_completion_tokens,omitempty"`
 	ReasoningEffort     string `json:"reasoning_effort,omitempty"`
+	// Provider is the OpenRouter provider-routing object from
+	// XALGORIX_OPENROUTER_PROVIDER, validated by config. Omitted when unset.
+	Provider json.RawMessage `json:"provider,omitempty"`
 	// Tools carries the native tool definitions. Only populated when native
 	// tool calling is enabled (XALGORIX_NATIVE_TOOL_CALLS) and the endpoint
 	// speaks the OpenAI chat-completions protocol.
@@ -1274,6 +1277,7 @@ func (c *Client) buildChatRequest(model string, messages []Message, endpoint str
 		Messages:        messages,
 		Stream:          stream,
 		ReasoningEffort: c.ollamaReasoningEffort(endpoint),
+		Provider:        c.cfg.OpenRouterProvider,
 	}
 	if stream {
 		req.StreamOptions = &streamOptions{IncludeUsage: true}
