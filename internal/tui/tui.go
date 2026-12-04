@@ -557,6 +557,15 @@ func FormatCostNote(cfg *config.Config, totalTokens int) string {
 	return b.String()
 }
 
+// FormatSpendLine prints the scan's LLM spend in USD, as the spend cap counts
+// it, so a wrapper can read what the run cost. "" when nothing was spent.
+func FormatSpendLine(costUSD float64) string {
+	if costUSD <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("  ═══ LLM spend this scan: $%.6f ═══\n", costUSD)
+}
+
 // humanizeTokens renders a token count compactly (2.34M / 812k / 640).
 func humanizeTokens(n int) string {
 	switch {
@@ -682,6 +691,7 @@ func RunCLI(cfg *config.Config, targets []string, instruction string, codeScan s
 
 	fmt.Print(FormatVulnSummary())
 	fmt.Print(FormatCostNote(cfg, totalTokens))
+	fmt.Print(FormatSpendLine(ag.CostUSD()))
 	if path := os.Getenv(FindingsJSONEnv); path != "" {
 		if err := WriteFindingsJSON(path, reporting.GetVulnerabilities()); err != nil {
 			fmt.Fprintf(os.Stderr, "  could not write %s: %v\n", FindingsJSONEnv, err)

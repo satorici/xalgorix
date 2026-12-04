@@ -321,6 +321,15 @@ type Config struct {
 	MaxToolCalls   int
 	MaxDurationSec int
 	MaxTokens      int
+	// MaxCostUSD is XALGORIX_MAX_COST_USD: the scan stops once its LLM spend
+	// reaches it. A response's spend is the `usage.cost` OpenRouter reports
+	// (plus `cost_details.upstream_inference_cost` for BYOK keys), which already
+	// reflects prompt caching; a response without one is priced from its tokens
+	// at PriceInputPerMTok / PriceOutputPerMTok (XALGORIX_PRICE_INPUT_PER_MTOK /
+	// XALGORIX_PRICE_OUTPUT_PER_MTOK, USD per million tokens). 0 = unlimited.
+	MaxCostUSD         float64
+	PriceInputPerMTok  float64
+	PriceOutputPerMTok float64
 	// MaxNonProgressSec bounds active time without validated assessment evidence.
 	// XALGORIX_MAX_NON_PROGRESS defaults to one hour; 0 disables this clock.
 	MaxNonProgressSec int
@@ -572,6 +581,9 @@ func load() *Config {
 		MaxToolCalls:            envOrInt("XALGORIX_MAX_TOOL_CALLS", 0),
 		MaxDurationSec:          envOrInt("XALGORIX_MAX_DURATION", 0),
 		MaxTokens:               envOrInt("XALGORIX_MAX_TOKENS", 0),
+		MaxCostUSD:              envOrFloat("XALGORIX_MAX_COST_USD", 0),
+		PriceInputPerMTok:       envOrFloat("XALGORIX_PRICE_INPUT_PER_MTOK", 0),
+		PriceOutputPerMTok:      envOrFloat("XALGORIX_PRICE_OUTPUT_PER_MTOK", 0),
 		MaxNonProgressSec:       envOrInt("XALGORIX_MAX_NON_PROGRESS", 3600),
 		PlanCompleteFindingIdle: envOrInt("XALGORIX_PLAN_COMPLETE_IDLE", 0),
 
@@ -694,6 +706,15 @@ func parseOpenRouterProvider(raw string) (json.RawMessage, error) {
 // startup can refuse to run instead of dropping the routing constraint.
 func (c *Config) OpenRouterProviderError() error {
 	return c.openRouterProviderErr
+}
+
+// CostCapError refuses XALGORIX_MAX_COST_USD without both prices: a response
+// that reports no cost would then be priced at zero and never reach the cap.
+func (c *Config) CostCapError() error {
+	if c.MaxCostUSD > 0 && (c.PriceInputPerMTok <= 0 || c.PriceOutputPerMTok <= 0) {
+		return fmt.Errorf("XALGORIX_MAX_COST_USD needs XALGORIX_PRICE_INPUT_PER_MTOK and XALGORIX_PRICE_OUTPUT_PER_MTOK above 0")
+	}
+	return nil
 }
 
 // ResolveModel resolves a model name.

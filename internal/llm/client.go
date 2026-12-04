@@ -61,6 +61,12 @@ type Client struct {
 	totalIn       int
 	totalOut      int
 	totalCached   int
+	// reportedCost sums the provider-reported cost of the responses that
+	// carried one, and reportedIn/reportedOut their tokens; CostUSD prices
+	// every other token at the configured rates.
+	reportedCost float64
+	reportedIn   int
+	reportedOut  int
 	// ctx is read concurrently by chatWithRetry / ChatStream and written by
 	// SetContext. Use atomic.Value to avoid a race; loadCtx() is the only
 	// reader, storeCtx() is the only writer.
@@ -108,6 +114,56 @@ type TokenUsage struct {
 	// cached-token field in this response, so zero is never fabricated into
 	// "not reported" (or the reverse).
 	HasCachedTokens bool `json:"has_cached_tokens,omitempty"`
+	// Cost is the USD OpenRouter charged for this response. With a BYOK key
+	// it is only OpenRouter's fee, and the provider's charge is in
+	// CostDetails.UpstreamInferenceCost.
+	Cost        float64      `json:"cost,omitempty"`
+	IsBYOK      bool         `json:"is_byok,omitempty"`
+	CostDetails *CostDetails `json:"cost_details,omitempty"`
+}
+
+// CostDetails is OpenRouter's usage.cost_details.
+type CostDetails struct {
+	UpstreamInferenceCost float64 `json:"upstream_inference_cost,omitempty"`
+}
+
+// ReportedCost is the USD the provider says this response cost, or 0 when it
+// reported none.
+func (u *TokenUsage) ReportedCost() float64 {
+	if u == nil {
+		return 0
+	}
+	cost := max(u.Cost, 0)
+	if u.IsBYOK && u.CostDetails != nil {
+		cost += max(u.CostDetails.UpstreamInferenceCost, 0)
+	}
+	return cost
+}
+
+// addUsageLocked folds one response's usage into the client's totals. c.mu
+// must be held.
+func (c *Client) addUsageLocked(u *TokenUsage) {
+	c.totalIn += u.PromptTokens
+	c.totalOut += u.CompletionTokens
+	c.totalCached += u.GetCachedTokens()
+	if cost := u.ReportedCost(); cost > 0 {
+		c.reportedCost += cost
+		c.reportedIn += u.PromptTokens
+		c.reportedOut += u.CompletionTokens
+	}
+}
+
+// CostUSD is the client's LLM spend so far: what the provider reported, plus
+// every token of a response that reported nothing at the configured prices.
+func (c *Client) CostUSD() float64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cost := c.reportedCost
+	if c.cfg != nil {
+		cost += float64(c.totalIn-c.reportedIn)*c.cfg.PriceInputPerMTok/1e6 +
+			float64(c.totalOut-c.reportedOut)*c.cfg.PriceOutputPerMTok/1e6
+	}
+	return cost
 }
 
 // GetCachedTokens returns the cached prompt token count from any provider-reported field.
@@ -1662,11 +1718,8 @@ func (c *Client) ChatStream(messages []Message) <-chan StreamChunk {
 					if json.Unmarshal([]byte(data), &env) == nil {
 						c.logMiniMaxUsageShape(env.Usage, "streaming")
 					}
-					cached := sseResp.Usage.GetCachedTokens()
 					c.mu.Lock()
-					c.totalIn += sseResp.Usage.PromptTokens
-					c.totalOut += sseResp.Usage.CompletionTokens
-					c.totalCached += cached
+					c.addUsageLocked(sseResp.Usage)
 					c.mu.Unlock()
 				}
 				if len(sseResp.Choices) > 0 {
@@ -1921,11 +1974,8 @@ func (c *Client) doChatWithUsage(messages []Message, tools []ToolDefinition, cal
 		if json.Unmarshal(respBody, &envelope) == nil {
 			c.logMiniMaxUsageShape(envelope.Usage, "non-streaming")
 		}
-		cached := usage.GetCachedTokens()
 		c.mu.Lock()
-		c.totalIn += usage.PromptTokens
-		c.totalOut += usage.CompletionTokens
-		c.totalCached += cached
+		c.addUsageLocked(usage)
 		c.mu.Unlock()
 	}
 	choice := chatResp.Choices[0]

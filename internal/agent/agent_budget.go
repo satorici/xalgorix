@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,7 @@ type scanBudget struct {
 	toolCalls     atomic.Int64
 	iterations    atomic.Int64
 	tokens        atomic.Int64
+	costMicroUSD  atomic.Int64
 	progress      atomic.Int64
 	progressFacts map[string]bool // protected by persistMu
 	progressAt    time.Time       // protected by persistMu
@@ -175,3 +177,36 @@ func (a *Agent) syncBudgetTokens() int {
 	}
 	return a.scanBudget.tokenCount()
 }
+
+func (b *scanBudget) addCostUSD(delta float64) float64 {
+	if b == nil {
+		return 0
+	}
+	if delta > 0 {
+		return float64(b.costMicroUSD.Add(int64(math.Round(delta*1e6)))) / 1e6
+	}
+	return float64(b.costMicroUSD.Load()) / 1e6
+}
+
+// syncBudgetCost folds this agent client's spend into the graph-wide total,
+// the same way syncBudgetTokens does tokens.
+func (a *Agent) syncBudgetCost() float64 {
+	if a == nil || a.client == nil {
+		if a != nil && a.scanBudget != nil {
+			return a.scanBudget.addCostUSD(0)
+		}
+		return 0
+	}
+	current := a.client.CostUSD()
+	if a.scanBudget == nil {
+		return current
+	}
+	delta := current - a.lastBudgetCostUSD
+	if delta > 0 {
+		a.lastBudgetCostUSD = current
+	}
+	return a.scanBudget.addCostUSD(delta)
+}
+
+// CostUSD is the scan's LLM spend across the root agent and its delegates.
+func (a *Agent) CostUSD() float64 { return a.syncBudgetCost() }

@@ -448,6 +448,23 @@ This is separate from `XALGORIX_LLM_PROVIDER`, which selects Xalgorix's own prov
 The field applies to chat-completions requests only; the Responses API path (Codex /
 ChatGPT subscription) never talks to OpenRouter and does not carry it.
 
+#### Capping a scan's LLM spend in dollars
+
+Set `XALGORIX_MAX_COST_USD` and the scan stops once its LLM spend reaches it. Spend is the
+`usage.cost` OpenRouter reports on each chat-completions response (plus
+`cost_details.upstream_inference_cost` with a BYOK key), so prompt caching is counted at
+its real price. A response that reports no cost is priced from its tokens, which is why the
+cap needs both prices (USD per million tokens):
+
+```bash
+XALGORIX_MAX_COST_USD=10
+XALGORIX_PRICE_INPUT_PER_MTOK=1.10
+XALGORIX_PRICE_OUTPUT_PER_MTOK=3.30
+```
+
+A cap without both prices stops Xalgorix at startup. The CLI prints the total as
+`═══ LLM spend this scan: $X ═══` at the end of the run.
+
 ### 🔔 Optional Integrations
 
 ```bash

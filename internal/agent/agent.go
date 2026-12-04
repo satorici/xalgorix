@@ -281,6 +281,7 @@ type Agent struct {
 	benchmarkIsolated  bool
 	scanBudget         *scanBudget
 	lastBudgetTokens   int
+	lastBudgetCostUSD  float64
 	compactionCount    int
 	rateLimitBackoffFn func(int) time.Duration
 
@@ -3185,6 +3186,12 @@ func (a *Agent) overBudget(toolCallsTotal int) (bool, string) {
 		total := a.syncBudgetTokens()
 		if total >= a.cfg.MaxTokens {
 			return true, fmt.Sprintf("%d tokens ≥ cap %d", total, a.cfg.MaxTokens)
+		}
+	}
+	if a.cfg.MaxCostUSD > 0 && a.client != nil {
+		spent := a.syncBudgetCost()
+		if spent >= a.cfg.MaxCostUSD {
+			return true, fmt.Sprintf("$%.4f spent ≥ cap $%.4f", spent, a.cfg.MaxCostUSD)
 		}
 	}
 	return false, ""

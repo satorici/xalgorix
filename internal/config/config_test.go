@@ -296,3 +296,24 @@ func TestParseOpenRouterProvider(t *testing.T) {
 		})
 	}
 }
+
+func TestCostCapError(t *testing.T) {
+	tests := []struct {
+		name    string
+		cfg     Config
+		wantErr bool
+	}{
+		{name: "no cap", cfg: Config{}},
+		{name: "cap with prices", cfg: Config{MaxCostUSD: 10, PriceInputPerMTok: 1, PriceOutputPerMTok: 3}},
+		{name: "cap without prices", cfg: Config{MaxCostUSD: 10}, wantErr: true},
+		{name: "cap without output price", cfg: Config{MaxCostUSD: 10, PriceInputPerMTok: 1}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.cfg.CostCapError()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
